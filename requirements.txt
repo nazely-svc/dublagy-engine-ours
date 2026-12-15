@@ -1,7 +1,7 @@
 fastapi
 uvicorn[standard]
 python-multipart
-yt-dlp==2025.9.26
+yt-dlp==2025.12.8
 faster-whisper
 deep-translator
 edge-tts
