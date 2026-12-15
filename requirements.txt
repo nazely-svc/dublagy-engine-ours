@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+python-multipart
+yt-dlp
+faster-whisper
+deep-translator
+edge-tts
+gTTS
+numpy
