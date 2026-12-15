@@ -350,6 +350,15 @@ def job_subtitles(job_id: str):
     return FileResponse(path, media_type="text/plain", filename="dublagy.srt")
 
 
+@app.get("/fetch")
+def fetch_only(url: str):
+    if not url.startswith(("http://","https://")): raise HTTPException(400,"invalid link")
+    job_id=uuid.uuid4().hex[:12]; job_dir=WORK/job_id; job_dir.mkdir(parents=True,exist_ok=True)
+    with lock:
+        video=fetch_video(url,job_dir)
+    return FileResponse(video, media_type="video/mp4", filename="nazely.mp4")
+
+
 if __name__ == "__main__":
     import uvicorn
 
