@@ -185,9 +185,12 @@ async def speak(text: str, voice: str, out: Path) -> None:
 
 
 def duration_of(path: Path) -> float:
-    proc = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+    try:
+        proc = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", str(path)], capture_output=True, text=True)
+    except FileNotFoundError:
+        return 0.0
     return float(proc.stdout.strip() or 0)
 
 
