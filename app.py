@@ -168,7 +168,7 @@ def fetch_video(url: str, dest_dir: Path) -> Path:
             try:
                 siputzx_url = resolved_url if attempt % 2 == 0 else url
                 api_url = "https://api.siputzx.my.id/api/d/facebook?url=" + urllib.parse.quote(siputzx_url, safe="")
-                with urllib.request.urlopen(api_url, timeout=60) as response:
+                with urllib.request.urlopen(urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"}), timeout=60) as response:
                     payload = json.loads(response.read().decode("utf-8"))
                 downloads = (payload.get("data") or {}).get("downloads") or []
                 video_url = None
@@ -185,7 +185,7 @@ def fetch_video(url: str, dest_dir: Path) -> Path:
                 if not video_url:
                     raise RuntimeError("no video download in Facebook fallback response")
                 dest = dest_dir / "source.mp4"
-                with urllib.request.urlopen(video_url, timeout=300) as response, dest.open("wb") as file:
+                with urllib.request.urlopen(urllib.request.Request(video_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"}), timeout=300) as response, dest.open("wb") as file:
                     shutil.copyfileobj(response, file)
                 if not dest.exists() or dest.stat().st_size == 0:
                     raise RuntimeError("Facebook fallback download was empty")
