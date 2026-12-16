@@ -156,9 +156,18 @@ def fetch_video(url: str, dest_dir: Path) -> Path:
     except Exception as original:
         if "facebook" not in url:
             raise
+        resolved_url = url
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                final_url = response.geturl()
+            resolved_url = urllib.parse.urlparse(final_url)._replace(query="", fragment="").geturl() or url
+        except Exception:
+            resolved_url = url
         for attempt in range(4):
             try:
-                api_url = "https://api.siputzx.my.id/api/d/facebook?url=" + urllib.parse.quote(url, safe="")
+                siputzx_url = resolved_url if attempt % 2 == 0 else url
+                api_url = "https://api.siputzx.my.id/api/d/facebook?url=" + urllib.parse.quote(siputzx_url, safe="")
                 with urllib.request.urlopen(api_url, timeout=60) as response:
                     payload = json.loads(response.read().decode("utf-8"))
                 downloads = (payload.get("data") or {}).get("downloads") or []
