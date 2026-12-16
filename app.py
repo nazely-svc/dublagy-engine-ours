@@ -284,9 +284,36 @@ def dub(job_id: str, url: str | None, upload: Path | None,
             job["status"] = "dubbing"
             voice = VOICES.get(voice_key, VOICES["female"])
             segments = group_segments(segments)
+            try:
+                ai_request = urllib.request.Request(
+                    "https://nazely-ytx.nazely-ytx.workers.dev/ai/translate-dublagy",
+                    data=json.dumps({
+                        "texts": [seg["text"] for seg in segments],
+                        "from": detected,
+                        "target": "ar",
+                    }).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(ai_request, timeout=120) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                ai_texts = payload.get("texts") if isinstance(payload, dict) else None
+                if (isinstance(payload, dict) and payload.get("ok")
+                        and isinstance(ai_texts, list)
+                        and len(ai_texts) == len(segments)
+                        and ai_texts
+                        and all(isinstance(text, str) and text.strip()
+                                for text in ai_texts)):
+                    for seg, arabic in zip(segments, ai_texts):
+                        seg["arabic"] = arabic
+            except Exception:
+                pass
             clips, srt_lines = [], []
             for i, seg in enumerate(segments):
-                arabic = translate_to_egyptian(seg["text"], detected)
+                arabic = seg.get("arabic") or translate_to_egyptian(seg["text"], detected)
                 seg["arabic"] = arabic
                 clip = job_dir / f"seg-{i:03d}.mp3"
                 asyncio.run(speak(arabic, voice, clip))
