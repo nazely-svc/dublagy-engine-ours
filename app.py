@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import uuid
 import urllib.parse
 import urllib.request
@@ -155,32 +156,35 @@ def fetch_video(url: str, dest_dir: Path) -> Path:
     except Exception as original:
         if "facebook" not in url:
             raise
-        try:
-            api_url = "https://api.siputzx.my.id/api/d/facebook?url=" + urllib.parse.quote(url, safe="")
-            with urllib.request.urlopen(api_url, timeout=60) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-            downloads = (payload.get("data") or {}).get("downloads") or []
-            video_url = None
-            for entry in downloads:
-                if isinstance(entry, dict):
-                    kind = str(entry.get("type") or entry.get("format") or "").lower()
-                    candidate = entry.get("url") or entry.get("download_url") or entry.get("link")
-                    if candidate and (not kind or "video" in kind):
-                        video_url = candidate
+        for attempt in range(4):
+            try:
+                api_url = "https://api.siputzx.my.id/api/d/facebook?url=" + urllib.parse.quote(url, safe="")
+                with urllib.request.urlopen(api_url, timeout=60) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                downloads = (payload.get("data") or {}).get("downloads") or []
+                video_url = None
+                for entry in downloads:
+                    if isinstance(entry, dict):
+                        kind = str(entry.get("type") or entry.get("format") or "").lower()
+                        candidate = entry.get("url") or entry.get("download_url") or entry.get("link")
+                        if candidate and (not kind or "video" in kind):
+                            video_url = candidate
+                            break
+                    elif isinstance(entry, str) and entry.startswith("http"):
+                        video_url = entry
                         break
-                elif isinstance(entry, str) and entry.startswith("http"):
-                    video_url = entry
-                    break
-            if not video_url:
-                raise RuntimeError("no video download in Facebook fallback response")
-            dest = dest_dir / "source.mp4"
-            with urllib.request.urlopen(video_url, timeout=300) as response, dest.open("wb") as file:
-                shutil.copyfileobj(response, file)
-            if not dest.exists() or dest.stat().st_size == 0:
-                raise RuntimeError("Facebook fallback download was empty")
-            return dest
-        except Exception:
-            raise original
+                if not video_url:
+                    raise RuntimeError("no video download in Facebook fallback response")
+                dest = dest_dir / "source.mp4"
+                with urllib.request.urlopen(video_url, timeout=300) as response, dest.open("wb") as file:
+                    shutil.copyfileobj(response, file)
+                if not dest.exists() or dest.stat().st_size == 0:
+                    raise RuntimeError("Facebook fallback download was empty")
+                return dest
+            except Exception:
+                if attempt == 3:
+                    raise original
+                time.sleep(3)
     files = [p for p in dest_dir.glob("source.*") if p.suffix != ".part"]
     if not files:
         raise RuntimeError("could not fetch the video from this link")
