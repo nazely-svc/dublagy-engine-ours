@@ -19,6 +19,8 @@ import subprocess
 import tempfile
 import threading
 import uuid
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import edge_tts
@@ -137,18 +139,48 @@ def run(cmd: list[str]) -> None:
 
 def fetch_video(url: str, dest_dir: Path) -> Path:
     out = dest_dir / "source.%(ext)s"
-    run([
-        "yt-dlp", "--no-playlist",
-        # Some sites (Facebook especially) refuse yt-dlp's default
-        # user-agent from datacenter IPs; a browser UA gets through.
-        "--user-agent",
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "--download-sections", f"*0-{MAX_SECONDS}",
-        # Cap width too: vertical videos are 1080 wide at 720p height.
-        "-f", "best[width<=720][height<=1280]/best[height<=720]/best",
-        "-o", str(out), "--", url,
-    ])
+    try:
+        run([
+            "yt-dlp", "--no-playlist",
+            # Some sites (Facebook especially) refuse yt-dlp's default
+            # user-agent from datacenter IPs; a browser UA gets through.
+            "--user-agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "--download-sections", f"*0-{MAX_SECONDS}",
+            # Cap width too: vertical videos are 1080 wide at 720p height.
+            "-f", "best[width<=720][height<=1280]/best[height<=720]/best",
+            "-o", str(out), "--", url,
+        ])
+    except Exception as original:
+        if "facebook" not in url:
+            raise
+        try:
+            api_url = "https://api.siputzx.my.id/api/d/facebook?url=" + urllib.parse.quote(url, safe="")
+            with urllib.request.urlopen(api_url, timeout=60) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            downloads = (payload.get("data") or {}).get("downloads") or []
+            video_url = None
+            for entry in downloads:
+                if isinstance(entry, dict):
+                    kind = str(entry.get("type") or entry.get("format") or "").lower()
+                    candidate = entry.get("url") or entry.get("download_url") or entry.get("link")
+                    if candidate and (not kind or "video" in kind):
+                        video_url = candidate
+                        break
+                elif isinstance(entry, str) and entry.startswith("http"):
+                    video_url = entry
+                    break
+            if not video_url:
+                raise RuntimeError("no video download in Facebook fallback response")
+            dest = dest_dir / "source.mp4"
+            with urllib.request.urlopen(video_url, timeout=300) as response, dest.open("wb") as file:
+                shutil.copyfileobj(response, file)
+            if not dest.exists() or dest.stat().st_size == 0:
+                raise RuntimeError("Facebook fallback download was empty")
+            return dest
+        except Exception:
+            raise original
     files = [p for p in dest_dir.glob("source.*") if p.suffix != ".part"]
     if not files:
         raise RuntimeError("could not fetch the video from this link")
